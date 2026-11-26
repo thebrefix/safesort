@@ -1,9 +1,9 @@
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
-from typing import Iterator
 import uuid
 
 
@@ -76,7 +76,9 @@ class HistoryStore:
                     timestamp,
                 ),
             )
-            return int(cursor.lastrowid)
+            if cursor.lastrowid is None:
+                raise RuntimeError("Failed to retrieve inserted row ID.")
+            return cursor.lastrowid
 
     def get_latest_batch_id(self) -> str | None:
         """Return the most recent batch_id that still has active (non-undone) moves."""
@@ -89,7 +91,7 @@ class HistoryStore:
                 LIMIT 1
                 """
             ).fetchone()
-            return row["batch_id"] if row else None
+            return str(row["batch_id"]) if row else None
 
     def get_batch_moves(self, batch_id: str) -> list[MoveRecord]:
         """Return active moves for a batch in reverse order for safe undo."""
@@ -106,11 +108,11 @@ class HistoryStore:
 
         return [
             MoveRecord(
-                id=row["id"],
-                batch_id=row["batch_id"],
+                id=int(row["id"]),
+                batch_id=str(row["batch_id"]),
                 source_path=Path(row["source_path"]),
                 dest_path=Path(row["dest_path"]),
-                moved_at=row["moved_at"],
+                moved_at=str(row["moved_at"]),
                 undone=bool(row["undone"]),
             )
             for row in rows
