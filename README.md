@@ -34,7 +34,7 @@ A simple Python tool to organize messy folders like `Downloads` or `Documents` i
 Downloads the SafeSort project files from GitHub into a new `safesort` folder on your computer.
 
 ```bash
-git clone [https://github.com/thebrefix/safesort](https://github.com/thebrefix/safesort)
+git clone https://github.com/thebrefix/safesort
 ```
 
 ### Step 2: Open the project folder
