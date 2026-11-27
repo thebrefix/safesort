@@ -1,23 +1,38 @@
 # SafeSort
 
-A collision-safe Python tool that organizes cluttered folders (like `Downloads` or `Documents`) into clean category folders with preview mode, custom JSON rules, and SQLite-backed batch undo.
+A simple Python tool to organize messy folders like `Downloads` or `Documents` into clean category folders without overwriting existing files.
 
-## Why SafeSort?
+## Features
 
-Most basic file-sorter scripts silently overwrite files with duplicate names or move half-finished browser downloads. SafeSort is built with safety first:
+- Pick any folder using a native folder selector popup.
+- Lists all detected files and asks for confirmation before moving anything.
+- Never overwrites files — duplicates are automatically renamed (`file.pdf` -> `file (1).pdf`).
+- Keeps track of moves in a local SQLite database (`.safesort_history.db`) so you can undo the last run anytime.
+- Ignores subfolders, shortcuts, hidden files, and active browser downloads (`.crdownload`, `.part`, `.tmp`, `.download`).
+- Uses only the Python standard library. No `pip install` needed.
 
-- **Zero Overwrites:** Automatically resolves filename collisions (`resume.pdf` -> `resume (1).pdf`) during both organize and undo operations.
-- **Interactive Quick Start (`start.py`):** Clone and run immediately with a folder picker, automatic preview, and menu-driven undo — no installation required.
-- **Read-Only Preview (`--dry-run`):** Inspect every planned move before touching a single file, folder, or database.
-- **SQLite-Backed Batch Undo (`--undo`):** Tracks every move in a hidden `.safesort_history.db` using ACID transactions so you can cleanly restore the last run.
-- **Smart Filtering:** Automatically skips folders, symlinks, hidden dotfiles, and active browser downloads (`.crdownload`, `.part`, `.tmp`, `.download`).
-- **Customizable Categories:** Works out of the box with built-in categories, or pass your own rules via `--config categories.json`.
-- **Zero External Runtime Dependencies:** Built entirely with the Python Standard Library (`pathlib`, `shutil`, `sqlite3`, `argparse`, `tkinter`).
+## Supported File Types
 
-## Quick Start (Interactive Mode — No Install Needed)
+| Category | Extensions |
+| :--- | :--- |
+| **Documents** | `.pdf`, `.doc`, `.docx`, `.txt`, `.xls`, `.xlsx`, `.csv`, `.ppt`, `.pptx` |
+| **Images** | `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`, `.svg`, `.bmp`, `.ico` |
+| **Videos** | `.mp4`, `.mkv`, `.avi`, `.mov`, `.wmv`, `.webm` |
+| **Audio** | `.mp3`, `.wav`, `.aac`, `.flac`, `.ogg`, `.m4a` |
+| **Archives** | `.zip`, `.rar`, `.7z`, `.tar`, `.gz` |
+| **Installers** | `.exe`, `.msi`, `.dmg`, `.pkg`, `.deb`, `.apk` |
+| **Code** | `.py`, `.js`, `.ts`, `.html`, `.css`, `.json`, `.sql`, `.sh`, `.bat` |
+| **Others** | Any other file type |
+
+## Requirements
+
+- Python 3.10 or higher
+
+## How to Run
+
+Clone the repository and run `start.py`:
 
 ```bash
 git clone [https://github.com/thebrefix/safesort.git](https://github.com/thebrefix/safesort.git)
 cd safesort
 python start.py
-# On Linux / macOS: python3 start.py
