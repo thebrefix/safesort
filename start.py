@@ -18,14 +18,34 @@ RESET = "\033[0m"
 # Add any external pip packages here in the future (e.g. ["colorama", "rich"])
 REQUIRED_PACKAGES: list[str] = []
 
+IS_TERMUX = "TERMUX_VERSION" in os.environ or Path("/data/data/com.termux").exists()
+
+
+def setup_termux_storage() -> None:
+    """Request Android storage permission in Termux if not already granted."""
+    shared_storage = Path.home() / "storage" / "shared"
+    if shared_storage.exists():
+        return
+
+    print(f"{YELLOW}Termux detected! Requesting Android storage permission...{RESET}")
+    try:
+        subprocess.run(["termux-setup-storage"], check=False)
+        input(f"{CYAN}Tap 'Allow' on the Android popup, then press Enter to continue...{RESET}")
+    except FileNotFoundError:
+        print(f"{RED}'termux-setup-storage' command not found. Run it manually in Termux.{RESET}")
+        time.sleep(2)
+
 
 def check_dependencies() -> bool:
-    """Verify Python version, auto-install missing pip packages, and check tkinter."""
+    """Verify Python version, Termux storage, pip packages, and GUI availability."""
     print(f"{CYAN}Checking requirements...{RESET}")
 
     if sys.version_info < (3, 10):
         print(f"{RED}Python 3.10 or higher is required. You are running {sys.version.split()[0]}.{RESET}")
         sys.exit(1)
+
+    if IS_TERMUX:
+        setup_termux_storage()
 
     for package in REQUIRED_PACKAGES:
         if importlib.util.find_spec(package) is None:
@@ -40,10 +60,16 @@ def check_dependencies() -> bool:
                 print(f"{RED}Failed to install '{package}'. Please run: pip install {package}{RESET}")
                 sys.exit(1)
 
-    has_tk = importlib.util.find_spec("tkinter") is not None
+    if IS_TERMUX:
+        return False
+
+    has_display = os.name == "nt" or sys.platform == "darwin" or bool(
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    )
+    has_tk = has_display and importlib.util.find_spec("tkinter") is not None
     if not has_tk:
-        print(f"{YELLOW}Note: 'tkinter' not found. Switching to terminal path input mode.{RESET}")
-        time.sleep(2)
+        print(f"{YELLOW}GUI popup unavailable. Using terminal folder selector.{RESET}")
+        time.sleep(1.5)
 
     return has_tk
 
@@ -70,26 +96,70 @@ def clear_screen() -> None:
     os.system("cls" if os.name == "nt" else "clear")
 
 
-def pick_folder() -> Path | None:
-    if HAS_TKINTER:
-        import tkinter as tk
-        from tkinter import filedialog
+def pick_folder_terminal() -> Path | None:
+    """Phone & terminal friendly folder selector (used in Termux / headless mode)."""
+    shortcuts: list[tuple[str, Path]] = []
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        selected = filedialog.askdirectory(title="SafeSort - Select Folder")
-        root.destroy()
-        return Path(selected) if selected else None
+    if IS_TERMUX:
+        storage = Path.home() / "storage"
+        candidates = [
+            ("Downloads", storage / "downloads"),
+            ("Documents", storage / "shared" / "Documents"),
+            ("Pictures", storage / "pictures"),
+            ("DCIM (Camera)", storage / "dcim"),
+            ("Movies", storage / "movies"),
+            ("Music", storage / "music"),
+            ("Internal Storage (/sdcard)", storage / "shared"),
+        ]
+        for label, path in candidates:
+            if path.exists() and path.is_dir():
+                shortcuts.append((label, path.resolve()))
 
-    raw = input(f"\n{CYAN}Enter folder path (or press Enter to cancel):{RESET} ").strip().strip('"')
+    if shortcuts:
+        print(f"\n{CYAN}{BOLD}Select a folder:{RESET}")
+        for idx, (label, path) in enumerate(shortcuts, start=1):
+            print(f"  {GREEN}{idx}.{RESET} {label} {YELLOW}({path}){RESET}")
+        custom_idx = len(shortcuts) + 1
+        print(f"  {CYAN}{custom_idx}.{RESET} Enter custom path")
+        print(f"  {RED}0.{RESET} Cancel")
+
+        pick = input(f"\nChoose folder (0-{custom_idx}): ").strip()
+        if pick == "0" or not pick:
+            return None
+        if pick.isdigit():
+            num = int(pick)
+            if 1 <= num <= len(shortcuts):
+                return shortcuts[num - 1][1]
+            if num != custom_idx:
+                print(f"{RED}Invalid choice.{RESET}")
+                return None
+
+    raw = input(f"\n{CYAN}Enter folder path (or press Enter to cancel):{RESET} ").strip().strip('"').strip("'")
     if not raw:
         return None
     folder = Path(raw).expanduser()
     if not folder.is_dir():
         print(f"{RED}Invalid folder path: {folder}{RESET}")
         return None
-    return folder
+    return folder.resolve()
+
+
+def pick_folder() -> Path | None:
+    if HAS_TKINTER:
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            selected = filedialog.askdirectory(title="SafeSort - Select Folder")
+            root.destroy()
+            return Path(selected) if selected else None
+        except Exception:
+            pass
+
+    return pick_folder_terminal()
 
 
 def start_organize() -> Path | None:
@@ -185,3 +255,4 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print(f"\n{RED}Exiting SafeSort.{RESET}")
+    
