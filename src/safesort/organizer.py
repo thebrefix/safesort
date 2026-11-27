@@ -1,168 +1,108 @@
-from dataclasses import dataclass
 from pathlib import Path
 import shutil
 
-from safesort.config import build_extension_map, load_categories
 from safesort.history import HistoryStore, generate_batch_id
-from safesort.scanner import scan_directory
 
-HISTORY_DB_NAME = ".safesort_history.db"
+HISTORY_DB = ".safesort_history.db"
+IGNORED_EXTS = {".crdownload", ".part", ".tmp", ".download"}
+
+CATEGORIES = {
+    "Documents": {".pdf", ".doc", ".docx", ".txt", ".xls", ".xlsx", ".csv", ".ppt", ".pptx"},
+    "Images": {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".ico"},
+    "Videos": {".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm"},
+    "Audio": {".mp3", ".wav", ".aac", ".flac", ".ogg", ".m4a"},
+    "Archives": {".zip", ".rar", ".7z", ".tar", ".gz"},
+    "Installers": {".exe", ".msi", ".dmg", ".pkg", ".deb", ".apk"},
+    "Code": {".py", ".js", ".ts", ".html", ".css", ".json", ".sql", ".sh", ".bat"},
+}
 
 
-@dataclass(frozen=True)
-class MoveAction:
-    source: Path
-    destination: Path
-    category: str
-    status: str  # "planned", "moved", "restored", "skipped", "error"
-    message: str = ""
+def get_category(file_path: Path) -> str:
+    ext = file_path.suffix.lower()
+    for category, extensions in CATEGORIES.items():
+        if ext in extensions:
+            return category
+    return "Others"
 
 
-def resolve_collision(dest_path: Path, reserved: set[Path] | None = None) -> Path:
-    """Return a non-colliding destination path by appending (1), (2), etc."""
-    reserved_paths = reserved if reserved is not None else set()
-    candidate = dest_path
+def get_files(target_dir: Path) -> list[Path]:
+    """Return all safe top-level files inside target_dir."""
+    files = []
+    for item in sorted(target_dir.iterdir()):
+        if item.is_symlink() or not item.is_file():
+            continue
+        if item.name.startswith(".") or item.suffix.lower() in IGNORED_EXTS:
+            continue
+        files.append(item)
+    return files
+
+
+def safe_dest(dest: Path) -> Path:
+    """Prevent overwriting by adding (1), (2), etc. if file already exists."""
+    candidate = dest
     counter = 1
-
-    while candidate.exists() or candidate in reserved_paths:
-        candidate = dest_path.with_name(f"{dest_path.stem} ({counter}){dest_path.suffix}")
+    while candidate.exists():
+        candidate = dest.with_name(f"{dest.stem} ({counter}){dest.suffix}")
         counter += 1
-
     return candidate
 
 
-def organize_directory(
-    target_dir: Path,
-    dry_run: bool = False,
-    config_path: Path | None = None,
-) -> list[MoveAction]:
-    """Organize files in target_dir into category folders safely."""
-    target_dir = target_dir.resolve()
-    categories = load_categories(config_path)
-    ext_map = build_extension_map(categories)
-    scanned_files = scan_directory(target_dir, ext_map)
+def organize_folder(target_dir: Path) -> int:
+    """Move files into category folders and record them in SQLite."""
+    files = get_files(target_dir)
+    if not files:
+        return 0
 
-    if not scanned_files:
-        return []
-
-    store = None if dry_run else HistoryStore(target_dir / HISTORY_DB_NAME)
+    store = HistoryStore(target_dir / HISTORY_DB)
     batch_id = generate_batch_id()
-    reserved: set[Path] = set()
-    actions: list[MoveAction] = []
+    moved = 0
 
-    for item in scanned_files:
-        category_dir = target_dir / item.category
-        dest_path = resolve_collision(category_dir / item.path.name, reserved)
-        reserved.add(dest_path)
-
-        if dry_run:
-            actions.append(
-                MoveAction(
-                    source=item.path,
-                    destination=dest_path,
-                    category=item.category,
-                    status="planned",
-                )
-            )
-            continue
+    for file_path in files:
+        category = get_category(file_path)
+        folder = target_dir / category
+        dest = safe_dest(folder / file_path.name)
 
         try:
-            category_dir.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(item.path), str(dest_path))
-            assert store is not None
-            store.record_move(batch_id, item.path, dest_path)
-            actions.append(
-                MoveAction(
-                    source=item.path,
-                    destination=dest_path,
-                    category=item.category,
-                    status="moved",
-                )
-            )
+            folder.mkdir(exist_ok=True)
+            shutil.move(str(file_path), str(dest))
+            store.record_move(batch_id, file_path, dest)
+            print(f"[MOVED] {file_path.name} -> {category}/{dest.name}")
+            moved += 1
         except OSError as exc:
-            actions.append(
-                MoveAction(
-                    source=item.path,
-                    destination=dest_path,
-                    category=item.category,
-                    status="error",
-                    message=str(exc),
-                )
-            )
+            print(f"[ERROR] {file_path.name} ({exc})")
 
-    return actions
+    return moved
 
 
-def undo_last_batch(target_dir: Path, dry_run: bool = False) -> list[MoveAction]:
-    """Restore files from the most recent organize batch without overwriting."""
-    target_dir = target_dir.resolve()
-    db_path = target_dir / HISTORY_DB_NAME
-
+def undo_folder(target_dir: Path) -> int:
+    """Restore the most recent batch of moved files safely."""
+    db_path = target_dir / HISTORY_DB
     if not db_path.exists():
-        return []
+        return 0
 
     store = HistoryStore(db_path)
-    batch_id = store.get_latest_batch_id()
-    if batch_id is None:
-        return []
+    moves = store.get_latest_batch()
+    restored = 0
 
-    records = store.get_batch_moves(batch_id)
-    reserved: set[Path] = set()
-    actions: list[MoveAction] = []
-
-    for rec in records:
-        if not rec.dest_path.exists():
-            actions.append(
-                MoveAction(
-                    source=rec.dest_path,
-                    destination=rec.source_path,
-                    category="Undo",
-                    status="skipped",
-                    message="Moved file no longer exists",
-                )
-            )
+    for record_id, old_path, current_path in moves:
+        if not current_path.exists():
+            print(f"[SKIPPED] {current_path.name} (file not found)")
             continue
 
-        restore_path = resolve_collision(rec.source_path, reserved)
-        reserved.add(restore_path)
-
-        if dry_run:
-            actions.append(
-                MoveAction(
-                    source=rec.dest_path,
-                    destination=restore_path,
-                    category="Undo",
-                    status="planned",
-                )
-            )
-            continue
-
+        restore_to = safe_dest(old_path)
         try:
-            restore_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(rec.dest_path), str(restore_path))
-            store.mark_undone(rec.id)
-            if rec.dest_path.parent != target_dir:
+            shutil.move(str(current_path), str(restore_to))
+            store.mark_undone(record_id)
+            print(f"[RESTORED] {current_path.name} -> {restore_to.name}")
+            restored += 1
+
+            # Delete category folder only if it is now empty
+            if current_path.parent != target_dir:
                 try:
-                    rec.dest_path.parent.rmdir()
+                    current_path.parent.rmdir()
                 except OSError:
                     pass
-            actions.append(
-                MoveAction(
-                    source=rec.dest_path,
-                    destination=restore_path,
-                    category="Undo",
-                    status="restored",
-                )
-            )
         except OSError as exc:
-            actions.append(
-                MoveAction(
-                    source=rec.dest_path,
-                    destination=restore_path,
-                    category="Undo",
-                    status="error",
-                    message=str(exc),
-                )
-            )
+            print(f"[ERROR] {current_path.name} ({exc})")
 
-    return actions
+    return restored
