@@ -49,9 +49,6 @@ def check_dependencies() -> bool:
 
 
 HAS_TKINTER = check_dependencies()
-if HAS_TKINTER:
-    import tkinter as tk
-    from tkinter import filedialog
 
 SRC_DIR = Path(__file__).resolve().parent / "src"
 if str(SRC_DIR) not in sys.path:
@@ -75,6 +72,9 @@ def clear_screen() -> None:
 
 def pick_folder() -> Path | None:
     if HAS_TKINTER:
+        import tkinter as tk
+        from tkinter import filedialog
+
         root = tk.Tk()
         root.withdraw()
         root.attributes("-topmost", True)
