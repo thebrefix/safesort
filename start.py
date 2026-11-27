@@ -1,15 +1,11 @@
+from __future__ import annotations
+
+import importlib.util
 import os
 from pathlib import Path
+import subprocess
 import sys
 import time
-import tkinter as tk
-from tkinter import filedialog
-
-SRC_DIR = Path(__file__).resolve().parent / "src"
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
-
-from safesort.organizer import get_files, organize_folder, undo_folder
 
 # Terminal ANSI color codes
 GREEN = "\033[92m"
@@ -18,6 +14,50 @@ YELLOW = "\033[93m"
 CYAN = "\033[96m"
 BOLD = "\033[1m"
 RESET = "\033[0m"
+
+# Add any external pip packages here in the future (e.g. ["colorama", "rich"])
+REQUIRED_PACKAGES: list[str] = []
+
+
+def check_dependencies() -> bool:
+    """Verify Python version, auto-install missing pip packages, and check tkinter."""
+    print(f"{CYAN}Checking requirements...{RESET}")
+
+    if sys.version_info < (3, 10):
+        print(f"{RED}Python 3.10 or higher is required. You are running {sys.version.split()[0]}.{RESET}")
+        sys.exit(1)
+
+    for package in REQUIRED_PACKAGES:
+        if importlib.util.find_spec(package) is None:
+            print(f"{YELLOW}Missing '{package}'. Installing automatically...{RESET}")
+            try:
+                subprocess.check_call(
+                    [sys.executable, "-m", "pip", "install", package],
+                    stdout=subprocess.DEVNULL,
+                )
+                print(f"{GREEN}Installed '{package}' successfully.{RESET}")
+            except subprocess.CalledProcessError:
+                print(f"{RED}Failed to install '{package}'. Please run: pip install {package}{RESET}")
+                sys.exit(1)
+
+    has_tk = importlib.util.find_spec("tkinter") is not None
+    if not has_tk:
+        print(f"{YELLOW}Note: 'tkinter' not found. Switching to terminal path input mode.{RESET}")
+        time.sleep(2)
+
+    return has_tk
+
+
+HAS_TKINTER = check_dependencies()
+if HAS_TKINTER:
+    import tkinter as tk
+    from tkinter import filedialog
+
+SRC_DIR = Path(__file__).resolve().parent / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from safesort.organizer import get_files, organize_folder, undo_folder
 
 BANNER = rf"""{GREEN}{BOLD}
   ____         __       ____             _
@@ -34,12 +74,22 @@ def clear_screen() -> None:
 
 
 def pick_folder() -> Path | None:
-    root = tk.Tk()
-    root.withdraw()
-    root.attributes("-topmost", True)
-    selected = filedialog.askdirectory(title="SafeSort - Select Folder")
-    root.destroy()
-    return Path(selected) if selected else None
+    if HAS_TKINTER:
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        selected = filedialog.askdirectory(title="SafeSort - Select Folder")
+        root.destroy()
+        return Path(selected) if selected else None
+
+    raw = input(f"\n{CYAN}Enter folder path (or press Enter to cancel):{RESET} ").strip().strip('"')
+    if not raw:
+        return None
+    folder = Path(raw).expanduser()
+    if not folder.is_dir():
+        print(f"{RED}Invalid folder path: {folder}{RESET}")
+        return None
+    return folder
 
 
 def start_organize() -> Path | None:
