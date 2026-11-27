@@ -30,9 +30,46 @@ A simple Python tool to organize messy folders like `Downloads` or `Documents` i
 
 ## How to Run
 
-Clone the repository and run `start.py`:
+### Step 1: Clone the repository
+Downloads the SafeSort project files from GitHub into a new `safesort` folder on your computer.
 
 ```bash
-git clone [https://github.com/thebrefix/safesort.git](https://github.com/thebrefix/safesort.git)
+git clone [https://github.com/thebrefix/safesort](https://github.com/thebrefix/safesort)
+```
+
+### Step 2: Open the project folder
+Moves your terminal inside the downloaded `safesort` folder so you can run the script.
+
+```bash
 cd safesort
+```
+
+### Step 3: Start the tool
+Launches the interactive SafeSort menu where you can pick a folder to organize, undo the last run, or exit.
+
+```bash
 python start.py
+```
+
+*(On Linux or macOS, run `python3 start.py` instead.)*
+
+## Menu Options
+
+1. **Start** — Opens a folder picker, shows the files found, and organizes them after you type `yes`.
+2. **Undo** — Restores files from the last organized run and removes empty category folders.
+3. **Exit** — Closes the tool and returns to your terminal.
+
+## Project Structure
+
+```text
+safesort/
+├── start.py
+├── src/safesort/
+│   ├── organizer.py
+│   └── history.py
+└── pyproject.toml
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
