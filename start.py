@@ -8,16 +8,16 @@ import sys
 import time
 
 # Terminal ANSI color codes
-GREEN = "\033[92m"
-RED = "\033[91m"
-YELLOW = "\033[93m"
-CYAN = "\033[96m"
-BOLD = "\033[1m"
-RESET = "\033[0m"
+GREEN = "\033[92m" #Bright Green.
+RED = "\033[91m" #Bright Red.
+YELLOW = "\033[93m" #Bright Yellow.
+CYAN = "\033[96m" #Bright Cyan.
+BOLD = "\033[1m" #Bold.
+RESET = "\033[0m" #Reset.
 
-# Add any external pip packages here in the future (e.g. ["colorama", "rich"])
+# for future library dependencies (e.g. ["colorama", "rich"])
 REQUIRED_PACKAGES: list[str] = []
-
+# Check termus for android only.
 IS_TERMUX = "TERMUX_VERSION" in os.environ or Path("/data/data/com.termux").exists()
 
 
@@ -27,7 +27,7 @@ def setup_termux_storage() -> None:
     if shared_storage.exists():
         return
 
-    print(f"{YELLOW}Termux detected! Requesting Android storage permission...{RESET}")
+    print(f"{YELLOW}Termux! Requesting Android storage permission...{RESET}")
     try:
         subprocess.run(["termux-setup-storage"], check=False)
         input(f"{CYAN}Tap 'Allow' on the Android popup, then press Enter to continue...{RESET}")
@@ -37,7 +37,7 @@ def setup_termux_storage() -> None:
 
 
 def check_dependencies() -> bool:
-    """Verify Python version, Termux storage, pip packages, and GUI availability."""
+    """Verify version, storage, pip packages, and GUI availability."""
     print(f"{CYAN}Checking requirements...{RESET}")
 
     if sys.version_info < (3, 10):
@@ -97,7 +97,7 @@ def clear_screen() -> None:
 
 
 def pick_folder_terminal() -> Path | None:
-    """Phone & terminal friendly folder selector (used in Termux / headless mode)."""
+    """Handy path selector """
     shortcuts: list[tuple[str, Path]] = []
 
     if IS_TERMUX:
