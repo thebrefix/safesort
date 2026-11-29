@@ -38,7 +38,6 @@ def get_files(target_dir: Path) -> list[Path]:
 
 
 def safe_dest(dest: Path) -> Path:
-    """Prevent overwriting by adding (1), (2), etc. if file already exists."""
     candidate = dest
     counter = 1
     while candidate.exists():
@@ -48,7 +47,6 @@ def safe_dest(dest: Path) -> Path:
 
 
 def organize_folder(target_dir: Path) -> int:
-    """Move files into category folders and record them in SQLite."""
     files = get_files(target_dir)
     if not files:
         return 0
@@ -75,7 +73,6 @@ def organize_folder(target_dir: Path) -> int:
 
 
 def undo_folder(target_dir: Path) -> int:
-    """Restore the most recent batch of moved files safely."""
     db_path = target_dir / HISTORY_DB
     if not db_path.exists():
         return 0
@@ -96,7 +93,6 @@ def undo_folder(target_dir: Path) -> int:
             print(f"[RESTORED] {current_path.name} -> {restore_to.name}")
             restored += 1
 
-            # Delete category folder only if it is now empty
             if current_path.parent != target_dir:
                 try:
                     current_path.parent.rmdir()
