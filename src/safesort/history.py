@@ -66,3 +66,5 @@ class HistoryStore:
     def mark_undone(self, record_id: int) -> None:
         with self._connect() as conn:
             conn.execute("UPDATE move_history SET undone = 1 WHERE id = ?", (record_id,))
+
+#ALL DONE
